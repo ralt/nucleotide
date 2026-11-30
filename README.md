@@ -104,6 +104,10 @@ so you can reuse `waybar`'s `niri/workspaces` and `niri/window` modules.
 The `which-key` feature, known to many Emacs users, publishes the possible next
 key presses for the keys pressed so far.
 
+A binding's `:description` can also be a function of no arguments returning a
+string. It is evaluated when which-key publishes the description, so it can
+show current state.
+
 Example: If you press `Super+Space`, which starts a key chord, `which-key` publishes
 all keybinds within this chord with their descriptions:
 
