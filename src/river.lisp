@@ -8,3 +8,6 @@
 (define-protocol "river-layer-shell-v1.xml")
 (define-protocol "river-input-management-v1.xml")
 (define-protocol "river-libinput-config-v1.xml")
+;; Layout switching needs no keymap upload; our client cannot send file descriptors.
+(define-protocol "river-xkb-config-v1.xml"
+    :omit-requests ("river_xkb_config_v1.create_keymap"))

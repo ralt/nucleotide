@@ -116,6 +116,8 @@ generates protocol bindings from XML.")
    #:focus-output
    #:move
    #:move-workspace-to-output
+   #:keyboard-layout-name
+   #:switch-keyboard-layout
    #:reload-config
    #:reset-window-height
    #:send-to-output

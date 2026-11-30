@@ -171,3 +171,13 @@ before the answer, so a broken connection is visible afterwards."
     (with-river
         (in-wm (lambda () (n::exit-session n:*wm*)))
       (is-true (await (lambda () (not (connected-p))))))))
+
+(test keyboard-layout-support-keeps-the-headless-connection
+  (when (skip-without-programs)
+    (with-river
+        (roundtrip)
+      (is-true (in-wm (lambda () (not (null (n::wm-xkb-config n:*wm*))))))
+      (is (null (in-wm (lambda () (n:keyboard-layout-name n:*wm*)))))
+      (in-wm (lambda () (n:switch-keyboard-layout n:*wm* '(0 1))))
+      (roundtrip)
+      (is-true (connected-p)))))

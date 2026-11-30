@@ -32,9 +32,26 @@ The default settings configure `alacritty`, `bemenu` and `waybar`.
 
 ## Keyboard layout
 
-`nucleotide` does not configure the keyboard layout itself.
-Instead you can set `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT`
+Set `XKB_DEFAULT_LAYOUT`, `XKB_DEFAULT_VARIANT`
 and `XKB_DEFAULT_OPTIONS` in your environment, as `river` respects these variables.
+
+To switch between layouts, bind `switch-keyboard-layout` to a list of their
+zero-based indices. For example, with `XKB_DEFAULT_LAYOUT=us,fr`:
+
+```lisp
+(bind "Super+Space K" (switch-keyboard-layout (0 1))
+      :description (lambda ()
+                     (format nil "keyboard layout: ~A"
+                             (or (keyboard-layout-name) "unavailable"))))
+```
+
+This cycles all connected keyboards through the indices in order. The command
+uses the most recently reported keyboard layout to choose the next index and
+shows a notification when River confirms the change. The description shows the
+current layout whenever which-key displays it, including changes made through
+XKB shortcuts. Configured keyboards should use the same layout order. River
+ignores indices outside a keyboard's keymap. Without `river_xkb_config_v1` or
+an available keyboard, the command reports that no layout is available.
 
 ## Default keybinds
 

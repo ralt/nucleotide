@@ -1,0 +1,81 @@
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;; Copyright © 2026 Florian Margaine <florian@platform.sh>
+
+(in-package #:nucleotide/tests)
+
+(def-suite keyboard :in :nucleotide)
+(in-suite keyboard)
+
+(defun connect-wm-with-keyboards (display socket &rest layouts)
+  (let ((wm (connect-wm display socket)))
+    (deliver display socket 2 "wl_registry" "global" 2 "river_xkb_config_v1" 3)
+    (received socket display)
+    (loop :for (index name) :in layouts
+          :for id :from #xff000010
+          :do (deliver display socket (w::proxy-id (n::wm-xkb-config wm))
+                       "river_xkb_config_v1" "xkb_keyboard" id)
+          (deliver display socket id "river_xkb_keyboard_v1" "input_device" 0)
+          (deliver display socket id "river_xkb_keyboard_v1" "layout" index name))
+    (received socket display)
+    wm))
+
+(defun requested-layouts (socket display)
+  (loop :for (interface request object body) :in (received socket display)
+        :when (equal request "set_layout_by_index")
+        :collect (list object (w::i32ref body 0))))
+
+(test (switching-layouts-cycles-all-keyboards-and-wraps :fixture fresh-config)
+  (with-fake-server (display socket)
+    (let ((wm (connect-wm-with-keyboards display socket '(0 "English (US)") '(0 "English (US)")))
+          (notifications '()))
+      (is (= 1 (w::proxy-version (n::wm-xkb-config wm))))
+      (is (equal "English (US)" (n:keyboard-layout-name wm)))
+      (n:switch-keyboard-layout wm '(0 1 2))
+      (is (equal '((#xff000011 1) (#xff000010 1)) (requested-layouts socket display)))
+      ;; Only compositor events confirm a change; do not advertise the request as success.
+      (is (equal "English (US)" (n:keyboard-layout-name wm)))
+      (with-stubs ((n::notify (lambda (&rest args) (push args notifications))))
+        (deliver display socket #xff000010 "river_xkb_keyboard_v1" "layout" 1 "French")
+        (deliver display socket #xff000011 "river_xkb_keyboard_v1" "layout" 1 "French"))
+      (is (= 1 (length notifications)))
+      (is (equal "French" (n:keyboard-layout-name wm)))
+      (n:switch-keyboard-layout wm '(0 1 2))
+      (is (equal '((#xff000011 2) (#xff000010 2)) (requested-layouts socket display)))
+      (with-stubs ((n::notify (lambda (&rest args) (declare (ignore args)))))
+        (deliver display socket #xff000010 "river_xkb_keyboard_v1" "layout" 2 "German"))
+      (n:switch-keyboard-layout wm '(0 1 2))
+      (is (equal '((#xff000011 0) (#xff000010 0)) (requested-layouts socket display))))))
+
+(test (external-layout-changes-and-hotplug-update-the-selected-layout :fixture fresh-config)
+  (with-fake-server (display socket)
+    (let ((wm (connect-wm-with-keyboards display socket '(0 "English (US)") '(1 "French"))))
+      (is (equal "French" (n:keyboard-layout-name wm)))
+      (deliver display socket #xff000010 "river_xkb_keyboard_v1" "layout" 3 "Spanish")
+      (is (equal "Spanish" (n:keyboard-layout-name wm)))
+      ;; An index outside the configured cycle starts at the first cycle entry.
+      (n:switch-keyboard-layout wm '(0 1))
+      (is (equal '((#xff000011 0) (#xff000010 0)) (requested-layouts socket display)))
+      (deliver display socket #xff000010 "river_xkb_keyboard_v1" "removed")
+      (is (= 1 (length (n::wm-keyboards wm))))
+      (is (equal "French" (n:keyboard-layout-name wm)))
+      (n:switch-keyboard-layout wm '(0 1))
+      (is (equal '((#xff000011 0)) (requested-layouts socket display)))
+      (deliver display socket #xff000011 "river_xkb_keyboard_v1" "removed")
+      (is (null (n:keyboard-layout-name wm)))
+      (is (null (n::wm-keyboards wm))))))
+
+(test (missing-keyboards-and-unsupported-compositors-are-reported :fixture fresh-config)
+  (with-fake-server (display socket)
+    (let ((wm (connect-wm display socket))
+          (notifications '()))
+      (is (null (n:keyboard-layout-name wm)))
+      (with-stubs ((n::notify (lambda (&rest args) (push args notifications))))
+        (n:switch-keyboard-layout wm '(0 1)))
+      (is (= 1 (length notifications)))
+      (is (null (requested-layouts socket display))))))
+
+(test (layout-indices-are-checked-when-binding :fixture fresh-config)
+  (n:bind "Super+Space K" (n:switch-keyboard-layout (0 1)))
+  (dolist (indices '(nil (0 -1) (0 "fr") (0 2147483648) (0 . 1)))
+    (signals n:config-error
+             (n:set-binding "Super+Space K" (list 'n:switch-keyboard-layout indices)))))
